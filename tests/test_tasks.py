@@ -121,17 +121,18 @@ def test_delete_task_and_authorization(auth_client_user1, auth_client_user2):
 def test_create_task_accepts_date_only_and_returns_explicit_utc(auth_client_user1):
     """The REST API accepts YYYY-MM-DD and documents stored UTC with a Z suffix."""
     from app.date_utils import format_stored_due_date, normalize_due_date_input
+    due_date= future_local_date()
 
     response = auth_client_user1.post(
         "/tasks/",
         json={
             "title": "Date-only API task",
             "content": "Regression test",
-            "due_date": future_local_date(),
+            "due_date": due_date,
         },
     )
     assert response.status_code == 200, response.json()
     data = response.json()
-    expected = normalize_due_date_input(future_local_date())
+    expected = normalize_due_date_input(due_date)
     assert data["due_date"] == format_stored_due_date(expected)
     assert data["due_date"].endswith("Z")

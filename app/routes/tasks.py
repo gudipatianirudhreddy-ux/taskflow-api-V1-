@@ -17,7 +17,7 @@ def get_tasks(current_user= Depends(get_current_user),db: Session = Depends(data
 @router.post("/",status_code=status.HTTP_200_OK,response_model=schemas.TasksPost)
 def post_tasks(posts: schemas.Tasks,db: Session = Depends(database.get_db),current_user= Depends(get_current_user)):
     task_data = posts.model_dump()
-    task_data["due_date"] = normalize_due_date_input(task_data.get("due_date"))
+    # task_data["due_date"] = normalize_due_date_input(task_data.get("due_date"))
     added = models.tasks(**task_data, users_id=current_user["id"])
     db.add(added)
     db.commit()
