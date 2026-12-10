@@ -29,11 +29,15 @@ def test_invitation_appears_in_recipient_inbox(
     invitation = created.json()
     assert invitation["group_id"] == group_id
     assert invitation["invited_by"] > 0
+    assert invitation["inviter_name"] == "user1"
+    assert invitation["group_name"] == "Invitation test group"
     assert invitation["status"] == "pending"
 
     inbox = auth_client_user2.get("/groups/invitations")
     assert inbox.status_code == 200
     assert [item["id"] for item in inbox.json()] == [invitation["id"]]
+    assert inbox.json()[0]["inviter_name"] == "user1"
+    assert inbox.json()[0]["group_name"] == "Invitation test group"
 
 
 def test_only_group_owner_can_send_in_app_invitation(
