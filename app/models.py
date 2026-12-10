@@ -80,7 +80,6 @@ class Members(Base):
     user_id=Column(BigInteger,ForeignKey("users.id", ondelete='CASCADE')) 
     role=Column(Enum(Role), nullable=False, default=Role.member.value)
     joined_at=Column(DateTime(timezone=True), server_default=text('now()'))
-       
 class GroupInvitation(Base):
     __tablename__ = "group_invitations"
 
@@ -113,9 +112,10 @@ class GroupTask(Base):
 
     assigned_to = Column(
         BigInteger,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
     )
+    assignments=relationship("GroupTaskAssignment",back_populates="task",cascade="all, delete-orphan")
     priority= Column(Enum(Priority),nullable=False,default=Priority.MEDIUM,server_default="MEDIUM")
     due_date=Column(DateTime,nullable=True)
 
@@ -186,5 +186,15 @@ class NativeLoginCode(Base):
     code_hash=Column(String, nullable=False, unique=True, index=True)
     expires_at=Column(DateTime(timezone=True), nullable=False)
     created_at=Column(DateTime(timezone=True),server_default=text("now()"), nullable=False)
+    
 
-
+class GroupTaskAssignment(Base):
+    __tablename__ ="group_task_assignment"
+    id = Column(BigInteger, primary_key=True, nullable=False,autoincrement=True)
+    task_id = Column(BigInteger, ForeignKey("group_tasks.id", ondelete="CASCADE"),nullable=False)
+    user_id = Column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"),nullable=False)
+    completed = Column(Boolean, nullable=False, server_default="False")
+    assigned_at = Column(DateTime(timezone=True), server_default=text("now()"),nullable=False)
+    __table_args__ = (UniqueConstraint("task_id", "user_id", name="uq_task_user"),)
+    task=relationship("GroupTask",back_populates="assignments")
+    user=relationship("Users")

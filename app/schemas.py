@@ -137,25 +137,46 @@ class GroupTasksCreate(DueDateInputModel):
     description:  Optional[str]=None
     priority: Priority | None = None
     due_date: datetime | None = None
-    completed: bool | None = None
-    assigned_to: int
+    assignee_ids: list[int] =Field(min_length=1)
+    @field_validator("assignee_ids")
+    @classmethod
+    def validate_asignees(cls, value):
+        if len(value)!=len(set(value)):
+            raise ValueError("Duplicate asignee IDs are not allowed")
+        return value
     
 
 class GroupTaskUpdate(DueDateInputModel):
     title: Optional[str] = None
     description: Optional[str] = None
-    completed: Optional[bool] = None
-    assigned_to: Optional[int] = None
+    assignee_ids: Optional[list[int]] = Field(default=None, min_length=1)
     due_date: Optional[datetime] = None
     priority: Optional[Priority] = None
+    @field_validator("assignee_ids")
+    @classmethod
+    def validate_unique_asignees(cls, value):
+        if value is not None and len(value)!=len(set(value)):
+            raise ValueError("Duplicate assignee IDs are not allowed")
+        return value
 
+class GroupTaskAssignmentUpdate(BaseModel):
+    completed: bool
+class GroupAssigneeResponse(BaseModel):
+    user_id: int
+    username: str
+    completed: bool
+    assigned_at: datetime
+    class Config:
+        from_attributes = True
+    
 class GroupTaskResponse(DueDateResponseModel):
     id: int
     title: str
     description: Optional[str]
     completed: bool
     group_id: int
-    assigned_to: int
+    assignees: list[GroupAssigneeResponse] = Field(default_factory=list)
+    assigned_to: int | None=None
     created_by: int
     priority: Priority | None = None
     due_date: datetime| None=None
@@ -257,3 +278,6 @@ class InGroupInvitationResponse(BaseModel):
 
 class NativeExchangeRequest(BaseModel):
     code: str
+
+
+    
