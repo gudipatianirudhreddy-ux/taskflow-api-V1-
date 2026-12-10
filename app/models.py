@@ -177,6 +177,8 @@ class InGroupInvitation(Base):
     created_at=Column(DateTime(timezone=True),nullable=False,server_default=text('now()'))
     responded_at=Column(DateTime(timezone=True),nullable=True)
     expires_at=Column(DateTime(timezone=True),nullable=False)
+    group = relationship("Groups")
+    inviter = relationship("Users", foreign_keys=[invited_by])
 
 
 class NativeLoginCode(Base):
