@@ -247,7 +247,7 @@ def make_tasks(
             detail="One or more assignee IDs are not valid members of the group",
         )
 
-    task_data = posts.model_dump(exclude={"assignee_ids"})
+    task_data = posts.model_dump(exclude={"assignee_ids"}, exclude_none=True)
     task = models.GroupTask(
         **task_data,
         group_id=group_id,
