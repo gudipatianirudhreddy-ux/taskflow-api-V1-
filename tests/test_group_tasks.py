@@ -133,9 +133,12 @@ def test_get_single_group_task_authorization(
     auth_client_user3,
     user1,
     user2,
+    user3,
     group_with_members,
+    db,
 ):
     group_id = group_with_members
+    add_regular_member(db, group_id, user3.id)
     task = create_group_task(auth_client_user1, group_id, [user2.id], title="Private task")
     task_id = task["id"]
 
@@ -197,7 +200,6 @@ def test_owner_patch_adds_removes_and_preserves_assignment_progress(
 
 
 def test_only_assignee_can_update_own_completion_and_aggregate_status(
-    auth_client_user1,
     auth_client_user1,
     auth_client_user2,
     auth_client_user3,
