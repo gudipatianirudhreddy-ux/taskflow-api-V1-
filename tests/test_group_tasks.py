@@ -198,12 +198,17 @@ def test_owner_patch_adds_removes_and_preserves_assignment_progress(
 
 def test_only_assignee_can_update_own_completion_and_aggregate_status(
     auth_client_user1,
+    auth_client_user1,
     auth_client_user2,
+    auth_client_user3,
     user1,
     user2,
+    user3,
     group_with_members,
+    db,
 ):
     group_id = group_with_members
+    add_regular_member(db, group_id, user3.id)
     task = create_group_task(
         auth_client_user1, group_id, [user1.id, user2.id], title="Finish sprint"
     )
@@ -231,12 +236,12 @@ def test_only_assignee_can_update_own_completion_and_aggregate_status(
     assert user1_done.json()["completed"] is True
     assert all(item["completed"] for item in user1_done.json()["assignees"])
 
-    # An unassigned member cannot update this assignment.
-    user3_done = auth_client_user1.patch(
+    # A group member who is not assigned cannot update this task.
+    user3_done = auth_client_user3.patch(
         f"/groups/{group_id}/tasks/{task_id}/my-assignment",
-        json={"completed": False},
+        json={"completed": True},
     )
-    assert user3_done.status_code == 200
+    assert user3_done.status_code == 403
 
 
 def test_invalid_reassignment_and_owner_only_delete(
