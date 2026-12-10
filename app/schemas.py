@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, constr, Field, field_validator, field_serializer
+from pydantic import AliasPath, BaseModel, ConfigDict, EmailStr, constr, Field, field_validator, field_serializer
 from typing import Optional,Literal 
 from datetime import datetime, tzinfo,timezone
 from app.models import InvitationStatus, Role
@@ -173,11 +173,11 @@ class GroupTaskAssignmentUpdate(BaseModel):
     completed: bool
 class GroupAssigneeResponse(BaseModel):
     user_id: int
-    username: str
+    username: str = Field(validation_alias=AliasPath("user", "username"))
     completed: bool
     assigned_at: datetime
-    class Config:
-        from_attributes = True
+
+    model_config = ConfigDict(from_attributes=True)
     
 class GroupTaskResponse(DueDateResponseModel):
     id: int
@@ -185,16 +185,19 @@ class GroupTaskResponse(DueDateResponseModel):
     description: Optional[str]
     completed: bool
     group_id: int
-    assignees: list[GroupAssigneeResponse] = Field(default_factory=list)
-    assigned_to: int | None=None
+    assignees: list[GroupAssigneeResponse] = Field(
+        default_factory=list,
+        validation_alias="assignments",
+    )
+    # Temporary compatibility field; remove after the legacy DB column is retired.
+    assigned_to: int | None = None
     created_by: int
     priority: Priority | None = None
-    due_date: datetime| None=None
+    due_date: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class RefreshTokenRequest(BaseModel):
     refresh_token: str

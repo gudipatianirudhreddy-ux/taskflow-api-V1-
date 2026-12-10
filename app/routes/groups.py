@@ -169,363 +169,482 @@ def remove_group_member(group_id: int, user_id: int, db: Session = Depends(datab
     return {"message": "Member removed successfully"}
 
 
-@router.post("/{group_id}/tasks",  status_code=status.HTTP_201_CREATED, response_model=schemas.GroupTaskResponse)
-def make_tasks(group_id: int ,posts: schemas.GroupTasksCreate,db: Session = Depends(database.get_db), current_user=Depends(get_current_user)):
-    group=db.query(models.Groups).filter(models.Groups.id==group_id).first()
-    if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
-    memeber=db.query(models.Members).filter(models.Members.group_id==group_id, models.Members.user_id==current_user["id"]).first()
-    if not memeber:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Member does not belong to this group")
-    if group.owners_id != current_user["id"] and memeber.role != models.Role.admin:
-           raise HTTPException(
-                          status_code=403,
-                          detail="Only the group owner or admin can create tasks."
-            )
-    valid_members=db.query(models.Members.user_id).filter(models.Members.group_id==group_id,models.Members.user_id.in_(posts.assignee_ids)).all()
-    valid_ids={row[0] for row in valid_members}
-    if valid_ids!=set(posts.assignee_ids):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="One or more assignee IDs are not valid members of the group"
-        )
-    try:
-        task=models.GroupTask(**posts.model_dump(),group_id=group_id)
-        db.add(task)
-        db.flush()
-        assignments=[models.GroupTaskAssignment(task_id=task.id, user_id=assignee_id) for assignee_id in posts.assignee_ids]
-        db.add_all(assignments)
-        db.commit()
-        db.refresh(task)
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Error creating task"
-        )
-        
-      
-                                                                                                          
-    
 
-
-@router.get("/{group_id}/tasks", status_code=status.HTTP_200_OK, response_model=List[schemas.GroupTaskResponse])
-def get_group_tasks(group_id: int, db: Session = Depends(database.get_db), current_user=Depends(get_current_user)):
-    group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
-    if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
-
+def _get_group_member_or_403(group_id: int, db: Session, user_id: int):
     member = db.query(models.Members).filter(
         models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
+        models.Members.user_id == user_id,
     ).first()
     if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
-    query=db.query(models.GroupTask).filter(models.GroupTask.group_id==group_id)
-    if(group.owner_id!=current_user["id"] and member.role!=models.Role.admin):
-        query=query.join(
-            models.GroupTaskAssignment,
-            models.GroupTaskAssignment.task_id==models.GroupTask.id
-        ).filter(models.GroupTaskAssignment.user_id==current_user["id"])
-    return query.all()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this group",
+        )
+    return member
 
 
-
-
-@router.get("/{group_id}/tasks/{task_id}", status_code=status.HTTP_200_OK, response_model=schemas.GroupTaskResponse)
-def get_group_task(group_id: int, task_id: int, db: Session = Depends(database.get_db), current_user=Depends(get_current_user)):
-    group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
-    if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
-
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
-
+def _get_group_task_or_404(group_id: int, task_id: int, db: Session):
     task = db.query(models.GroupTask).filter(
         models.GroupTask.id == task_id,
-        models.GroupTask.group_id == group_id
+        models.GroupTask.group_id == group_id,
     ).first()
     if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found in this group")
-    if(group.owners_id!=current_user["id"] and member.role!=models.Role.admin):
-        assignment=db.query(models.GroupTaskAssignment).filter(
-            models.GroupTaskAssignment.task_id==task_id,
-            models.GroupTaskAssignment.user_id==current_user["id"]
-        ).first()
-        if not assignment:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to view this task")
-        
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found in this group",
+        )
     return task
 
 
-@router.patch("/{group_id}/tasks/{task_id}", status_code=status.HTTP_200_OK, response_model=schemas.GroupTaskResponse)
+def _is_task_assignee(task_id: int, user_id: int, db: Session) -> bool:
+    return db.query(models.GroupTaskAssignment.id).filter(
+        models.GroupTaskAssignment.task_id == task_id,
+        models.GroupTaskAssignment.user_id == user_id,
+    ).first() is not None
+
+
+def _can_manage_group_task(group, member, user_id: int, task_id: int, db: Session) -> bool:
+    return (
+        group.owners_id == user_id
+        or member.role == models.Role.admin
+        or _is_task_assignee(task_id, user_id, db)
+    )
+
+
+@router.post(
+    "/{group_id}/tasks",
+    status_code=status.HTTP_201_CREATED,
+    response_model=schemas.GroupTaskResponse,
+)
+def make_tasks(
+    group_id: int,
+    posts: schemas.GroupTasksCreate,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user),
+):
+    group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
+    if group.owners_id != current_user["id"] and member.role != models.Role.admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the group owner or admin can create tasks.",
+        )
+
+    requested_ids = set(posts.assignee_ids)
+    valid_ids = {
+        row[0]
+        for row in db.query(models.Members.user_id).filter(
+            models.Members.group_id == group_id,
+            models.Members.user_id.in_(requested_ids),
+        ).all()
+    }
+    if valid_ids != requested_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="One or more assignee IDs are not valid members of the group",
+        )
+
+    task_data = posts.model_dump(exclude={"assignee_ids"}, exclude_none=True)
+    task = models.GroupTask(
+        **task_data,
+        group_id=group_id,
+        created_by=current_user["id"],
+    )
+    try:
+        db.add(task)
+        db.flush()
+        db.add_all([
+            models.GroupTaskAssignment(task_id=task.id, user_id=user_id)
+            for user_id in posts.assignee_ids
+        ])
+        db.commit()
+        db.refresh(task)
+        return task
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/{group_id}/tasks",
+    status_code=status.HTTP_200_OK,
+    response_model=List[schemas.GroupTaskResponse],
+)
+def get_group_tasks(
+    group_id: int,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user),
+):
+    group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
+    query = db.query(models.GroupTask).filter(models.GroupTask.group_id == group_id)
+
+    is_owner_or_admin = (
+        group.owners_id == current_user["id"]
+        or member.role == models.Role.admin
+    )
+    if not is_owner_or_admin:
+        query = query.filter(
+            models.GroupTask.assignments.any(
+                models.GroupTaskAssignment.user_id == current_user["id"]
+            )
+        )
+    return query.order_by(models.GroupTask.id.desc()).all()
+
+
+@router.get(
+    "/{group_id}/tasks/{task_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=schemas.GroupTaskResponse,
+)
+def get_group_task(
+    group_id: int,
+    task_id: int,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user),
+):
+    group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
+    task = _get_group_task_or_404(group_id, task_id, db)
+
+    is_owner_or_admin = (
+        group.owners_id == current_user["id"]
+        or member.role == models.Role.admin
+    )
+    if not is_owner_or_admin and not _is_task_assignee(task_id, current_user["id"], db):
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to view this task",
+        )
+    return task
+
+
+@router.patch(
+    "/{group_id}/tasks/{task_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=schemas.GroupTaskResponse,
+)
 def update_group_task(
     group_id: int,
     task_id: int,
     task_update: schemas.GroupTaskUpdate,
     db: Session = Depends(database.get_db),
-    current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
+    task = _get_group_task_or_404(group_id, task_id, db)
 
-    task = db.query(models.GroupTask).filter(
-        models.GroupTask.id == task_id,
-        models.GroupTask.group_id == group_id
-    ).first()
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found in this group")
-
-    is_owner = (group.owners_id == current_user["id"])
-    is_admin = (member.role == models.Role.admin)
-
-    if not is_owner and not is_admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to update this task")
+    if group.owners_id != current_user["id"] and member.role != models.Role.admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the group owner or admin can update task details and assignments",
+        )
 
     update_data = task_update.model_dump(exclude_unset=True)
-    new_assignees=update_data.pop("assignee_ids",None)
-    try:
-        for key, value in update_data.items():
-            setattr(task, key, value)
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No fields provided for update")
 
-        if new_assignees is not None:
-           vaild_members=db.query(models.Members.user_id).filter(models.Members.group_id==group_id,
-                                                                 models.Members.user_id.in_(new_assignees)).all()
-           valid_ids={row[0] for row in valid_members}
-            if valid_ids!=set(new_assignees):
+    new_assignee_ids = update_data.pop("assignee_ids", None)
+    try:
+        for field, value in update_data.items():
+            setattr(task, field, value)
+
+        if new_assignee_ids is not None:
+            requested_ids = set(new_assignee_ids)
+            valid_ids = {
+                row[0]
+                for row in db.query(models.Members.user_id).filter(
+                    models.Members.group_id == group_id,
+                    models.Members.user_id.in_(requested_ids),
+                ).all()
+            }
+            if valid_ids != requested_ids:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="One or more assignee IDs are not valid members of the group"
+                    status_code=400,
+                    detail="One or more assignee IDs are not valid members of the group",
                 )
-           existing_assignments=db.query(models.GroupTaskAssignment).filter
-              (models.GroupTaskAssignment.task_id==task_id).all()
-           existing_by_user_id={assignment.user_id: assignment for assignment in existing_assignments}
-           existing_ids=set(existing_by_user_id.keys())
-           requested_ids=set(new_assignees)
-           removed_ids=existing_ids-requested_ids
-           for user_id in removed_ids:
-               db.delete(existing_by_user_id[user_id])
-           added_ids=requested_ids-existing_ids
-           for user_id in added_ids:
-               new_assignment=models.GroupTaskAssignment(task_id=task_id,user_id=user_id,completed=False)
-            completion_status=[existing_by_user_id[user_id].completed if user_id in existing_by_user_id else False for user_id in requested_ids]
-           task.completed=(bool(completion_statuses) and all(completion_statuses))
-           db.commit()
-           db.refresh(task)
-    except Exception as e:
+
+            existing_assignments = db.query(models.GroupTaskAssignment).filter(
+                models.GroupTaskAssignment.task_id == task_id
+            ).all()
+            existing_by_user_id = {
+                assignment.user_id: assignment
+                for assignment in existing_assignments
+            }
+            existing_ids = set(existing_by_user_id)
+            removed_ids = existing_ids - requested_ids
+            added_ids = requested_ids - existing_ids
+
+            for user_id in removed_ids:
+                db.delete(existing_by_user_id[user_id])
+
+            new_assignments = [
+                models.GroupTaskAssignment(
+                    task_id=task_id,
+                    user_id=user_id,
+                    completed=False,
+                )
+                for user_id in added_ids
+            ]
+            db.add_all(new_assignments)
+
+            completion_states = [
+                existing_by_user_id[user_id].completed
+                if user_id in existing_by_user_id
+                else False
+                for user_id in requested_ids
+            ]
+            task.completed = bool(completion_states) and all(completion_states)
+
+        db.commit()
+        db.refresh(task)
+        return task
+    except Exception:
         db.rollback()
         raise
 
-            
-           
 
-        
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Error updating task"
-        )
-
-@router.delete("/{group_id}/tasks/{task_id}", status_code=status.HTTP_200_OK, response_model=schemas.MessageResponse)
-def delete_group_task(group_id: int, task_id: int, db: Session = Depends(database.get_db), current_user=Depends(get_current_user)):
+@router.patch(
+    "/{group_id}/tasks/{task_id}/my-assignment",
+    status_code=status.HTTP_200_OK,
+    response_model=schemas.GroupTaskResponse,
+)
+def update_my_group_task_assignment(
+    group_id: int,
+    task_id: int,
+    assignment_update: schemas.GroupTaskAssignmentUpdate,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user),
+):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
+    _get_group_member_or_403(group_id, db, current_user["id"])
+    task = _get_group_task_or_404(group_id, task_id, db)
 
-    task = db.query(models.GroupTask).filter(
-        models.GroupTask.id == task_id,
-        models.GroupTask.group_id == group_id
+    assignment = db.query(models.GroupTaskAssignment).filter(
+        models.GroupTaskAssignment.task_id == task_id,
+        models.GroupTaskAssignment.user_id == current_user["id"],
     ).first()
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found in this group")
+    if not assignment:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not assigned to this task",
+        )
+
+    assignment.completed = assignment_update.completed
+    all_assignments = db.query(models.GroupTaskAssignment).filter(
+        models.GroupTaskAssignment.task_id == task_id
+    ).all()
+    task.completed = bool(all_assignments) and all(
+        item.completed for item in all_assignments
+    )
+
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+@router.delete(
+    "/{group_id}/tasks/{task_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=schemas.MessageResponse,
+)
+def delete_group_task(
+    group_id: int,
+    task_id: int,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user),
+):
+    group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    _get_group_member_or_403(group_id, db, current_user["id"])
+    task = _get_group_task_or_404(group_id, task_id, db)
 
     if group.owners_id != current_user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the group owner can delete tasks")
+        raise HTTPException(
+            status_code=403,
+            detail="Only the group owner can delete tasks",
+        )
 
     db.delete(task)
     db.commit()
     return {"message": "Task deleted successfully"}
 
 
-@router.get("/{group_id}/my-tasks",status_code=status.HTTP_200_OK,response_model=List[schemas.GroupTaskResponse])
-def get_my_tasks(group_id: int, db: Session = Depends(database.get_db),current_user=Depends(get_current_user)):
+@router.get(
+    "/{group_id}/my-tasks",
+    status_code=status.HTTP_200_OK,
+    response_model=List[schemas.GroupTaskResponse],
+)
+def get_my_tasks(
+    group_id: int,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user),
+):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-          raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Group not found")
-    member = db.query(models.Members).filter(models.Members.group_id == group_id,models.Members.user_id == current_user["id"]).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="You are not a member of this group")
-    tasks = db.query(models.GroupTask).filter(models.GroupTask.group_id == group_id,models.GroupTask.assigned_to == current_user["id"]).all()
-    return tasks
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    _get_group_member_or_403(group_id, db, current_user["id"])
+    return (
+        db.query(models.GroupTask)
+        .filter(
+            models.GroupTask.group_id == group_id,
+            models.GroupTask.assignments.any(
+                models.GroupTaskAssignment.user_id == current_user["id"]
+            ),
+        )
+        .order_by(models.GroupTask.id.desc())
+        .all()
+    )
 
 
-@router.post("/{group_id}/tasks/{task_id}/subtasks", status_code=status.HTTP_201_CREATED, response_model=schemas.GroupSubtaskResponse)
+@router.post(
+    "/{group_id}/tasks/{task_id}/subtasks",
+    status_code=status.HTTP_201_CREATED,
+    response_model=schemas.GroupSubtaskResponse,
+)
 def create_group_subtask(
     group_id: int,
     task_id: int,
     subtask: schemas.GroupSubtaskCreate,
     db: Session = Depends(database.get_db),
-    current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
+    _get_group_task_or_404(group_id, task_id, db)
+    if not _can_manage_group_task(group, member, current_user["id"], task_id, db):
+        raise HTTPException(status_code=403, detail="You are not authorized to add subtasks to this task")
 
-    task = db.query(models.GroupTask).filter(
-        models.GroupTask.id == task_id,
-        models.GroupTask.group_id == group_id
-    ).first()
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found in this group")
-
-    if group.owners_id != current_user["id"] and member.role != models.Role.admin and task.assigned_to != current_user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to add subtasks to this task")
-
-    subtask_data = subtask.model_dump(exclude_unset=True)
-    subtask_data["group_task_id"] = task_id
-    new_subtask = models.GroupSubtask(**subtask_data)
+    subtask_data = subtask.model_dump(exclude_unset=True, exclude={"group_task_id"})
+    new_subtask = models.GroupSubtask(**subtask_data, group_task_id=task_id)
     db.add(new_subtask)
     db.commit()
     db.refresh(new_subtask)
     return new_subtask
 
 
-@router.get("/{group_id}/tasks/{task_id}/subtasks", status_code=status.HTTP_200_OK, response_model=List[schemas.GroupSubtaskResponse])
+@router.get(
+    "/{group_id}/tasks/{task_id}/subtasks",
+    status_code=status.HTTP_200_OK,
+    response_model=List[schemas.GroupSubtaskResponse],
+)
 def get_group_subtasks(
     group_id: int,
     task_id: int,
     db: Session = Depends(database.get_db),
-    current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
+    _get_group_task_or_404(group_id, task_id, db)
+    if not _can_manage_group_task(group, member, current_user["id"], task_id, db):
+        raise HTTPException(status_code=403, detail="You are not authorized to view subtasks for this task")
 
-    task = db.query(models.GroupTask).filter(
-        models.GroupTask.id == task_id,
-        models.GroupTask.group_id == group_id
-    ).first()
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found in this group")
-
-    if group.owners_id != current_user["id"] and member.role != models.Role.admin and task.assigned_to != current_user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to view subtasks for this task")
-
-    subtasks = db.query(models.GroupSubtask).filter(models.GroupSubtask.group_task_id == task_id).all()
-    return subtasks
+    return db.query(models.GroupSubtask).filter(
+        models.GroupSubtask.group_task_id == task_id
+    ).order_by(models.GroupSubtask.id).all()
 
 
-@router.patch("/{group_id}/tasks/subtasks/{subtask_id}", status_code=status.HTTP_200_OK, response_model=schemas.GroupSubtaskResponse)
+@router.patch(
+    "/{group_id}/tasks/subtasks/{subtask_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=schemas.GroupSubtaskResponse,
+)
 def update_group_subtask(
     group_id: int,
     subtask_id: int,
     subtask_update: schemas.GroupSubtaskUpdate,
     db: Session = Depends(database.get_db),
-    current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
-
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
     subtask = (
         db.query(models.GroupSubtask)
         .join(models.GroupTask, models.GroupSubtask.group_task_id == models.GroupTask.id)
         .filter(
             models.GroupSubtask.id == subtask_id,
-            models.GroupTask.group_id == group_id
+            models.GroupTask.group_id == group_id,
         )
         .first()
     )
     if not subtask:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found in this group")
+        raise HTTPException(status_code=404, detail="Subtask not found in this group")
 
-    task = db.query(models.GroupTask).filter(models.GroupTask.id == subtask.group_task_id).first()
-    if group.owners_id != current_user["id"] and member.role != models.Role.admin and task.assigned_to != current_user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to update this subtask")
+    task = _get_group_task_or_404(group_id, subtask.group_task_id, db)
+    if not _can_manage_group_task(group, member, current_user["id"], task.id, db):
+        raise HTTPException(status_code=403, detail="You are not authorized to update this subtask")
 
     update_data = subtask_update.model_dump(exclude_unset=True)
-    for key, value in update_data.items():
-        setattr(subtask, key, value)
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No fields provided for update")
+    for field, value in update_data.items():
+        setattr(subtask, field, value)
 
     db.commit()
     db.refresh(subtask)
     return subtask
 
 
-@router.delete("/{group_id}/tasks/subtasks/{subtask_id}", status_code=status.HTTP_200_OK, response_model=schemas.MessageResponse)
+@router.delete(
+    "/{group_id}/tasks/subtasks/{subtask_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=schemas.MessageResponse,
+)
 def delete_group_subtask(
     group_id: int,
     subtask_id: int,
     db: Session = Depends(database.get_db),
-    current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     group = db.query(models.Groups).filter(models.Groups.id == group_id).first()
     if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+        raise HTTPException(status_code=404, detail="Group not found")
 
-    member = db.query(models.Members).filter(
-        models.Members.group_id == group_id,
-        models.Members.user_id == current_user["id"]
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this group")
-
+    member = _get_group_member_or_403(group_id, db, current_user["id"])
     subtask = (
         db.query(models.GroupSubtask)
         .join(models.GroupTask, models.GroupSubtask.group_task_id == models.GroupTask.id)
         .filter(
             models.GroupSubtask.id == subtask_id,
-            models.GroupTask.group_id == group_id
+            models.GroupTask.group_id == group_id,
         )
         .first()
     )
     if not subtask:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found in this group")
+        raise HTTPException(status_code=404, detail="Subtask not found in this group")
 
-    task = db.query(models.GroupTask).filter(models.GroupTask.id == subtask.group_task_id).first()
-    if group.owners_id != current_user["id"] and task.assigned_to != current_user["id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to delete this subtask")
+    task = _get_group_task_or_404(group_id, subtask.group_task_id, db)
+    if not _can_manage_group_task(group, member, current_user["id"], task.id, db):
+        raise HTTPException(status_code=403, detail="You are not authorized to delete this subtask")
 
     db.delete(subtask)
     db.commit()
