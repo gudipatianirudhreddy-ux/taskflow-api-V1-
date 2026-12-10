@@ -11,6 +11,7 @@ from datetime import timedelta, datetime,timezone
 from app.services.email_service import send_group_invitation
 from app.models import InvitationStatus,Role
 from app.services import group_invitation_service
+from app.date_utils import normalize_due_date_input
 router=APIRouter(
     prefix='/groups',
     tags=['Groups']
@@ -248,16 +249,24 @@ def make_tasks(
         )
 
     task_data = posts.model_dump(exclude={"assignee_ids"}, exclude_none=True)
+    if "due_date" in task_data:
+        task_data["due_date"] = normalize_due_date_input(task_data["due_date"])
+
     task = models.GroupTask(
         **task_data,
         group_id=group_id,
         created_by=current_user["id"],
+        completed=False,
     )
     try:
         db.add(task)
         db.flush()
         db.add_all([
-            models.GroupTaskAssignment(task_id=task.id, user_id=user_id)
+            models.GroupTaskAssignment(
+                task_id=task.id,
+                user_id=user_id,
+                completed=False,
+            )
             for user_id in posts.assignee_ids
         ])
         db.commit()
@@ -354,6 +363,8 @@ def update_group_task(
         )
 
     update_data = task_update.model_dump(exclude_unset=True)
+    if "due_date" in update_data:
+        update_data["due_date"] = normalize_due_date_input(update_data["due_date"])
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields provided for update")
 
@@ -538,6 +549,8 @@ def create_group_subtask(
         raise HTTPException(status_code=403, detail="You are not authorized to add subtasks to this task")
 
     subtask_data = subtask.model_dump(exclude_unset=True, exclude={"group_task_id"})
+    if "due_date" in subtask_data:
+        subtask_data["due_date"] = normalize_due_date_input(subtask_data["due_date"])
     new_subtask = models.GroupSubtask(**subtask_data, group_task_id=task_id)
     db.add(new_subtask)
     db.commit()
@@ -604,6 +617,8 @@ def update_group_subtask(
         raise HTTPException(status_code=403, detail="You are not authorized to update this subtask")
 
     update_data = subtask_update.model_dump(exclude_unset=True)
+    if "due_date" in update_data:
+        update_data["due_date"] = normalize_due_date_input(update_data["due_date"])
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields provided for update")
     for field, value in update_data.items():

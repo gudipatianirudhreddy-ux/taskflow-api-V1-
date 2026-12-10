@@ -3,6 +3,7 @@ from .. import database,models,schemas
 from sqlalchemy.orm import Session
 from typing import List
 from ..auth import get_current_user
+from app.date_utils import normalize_due_date_input
 router=APIRouter(
     prefix="/tasks",
     tags=['Posts']
@@ -15,8 +16,9 @@ def get_tasks(current_user= Depends(get_current_user),db: Session = Depends(data
 
 @router.post("/",status_code=status.HTTP_200_OK,response_model=schemas.TasksPost)
 def post_tasks(posts: schemas.Tasks,db: Session = Depends(database.get_db),current_user= Depends(get_current_user)):
-    added=models.tasks(**posts.dict(),
-                       users_id=current_user["id"])
+    task_data = posts.model_dump()
+    task_data["due_date"] = normalize_due_date_input(task_data.get("due_date"))
+    added = models.tasks(**task_data, users_id=current_user["id"])
     db.add(added)
     db.commit()
     db.refresh(added)
@@ -43,7 +45,9 @@ def update_tasks(id: int,posts: schemas.Tasks,db: Session = Depends(database.get
     qur=db.query(models.tasks).filter(models.tasks.id==id,models.tasks.users_id==current_user["id"])
     if not qur.first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="id do not exists or not found")
-    qur.update(posts.dict(), synchronize_session=False)
+    update_data = posts.model_dump()
+    update_data["due_date"] = normalize_due_date_input(update_data.get("due_date"))
+    qur.update(update_data, synchronize_session=False)
     db.commit()
     return qur.first()
 
@@ -53,7 +57,9 @@ def create_subtask(task_id: int, subtask:schemas.SubtaskCreate, db: Session=Depe
     if not task:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found or you do not have permission to add subtasks.")
     
-    new_subtask = models.subtasks(**subtask.dict(), task_id=task_id)
+    subtask_data = subtask.model_dump()
+    subtask_data["due_date"] = normalize_due_date_input(subtask_data.get("due_date"))
+    new_subtask = models.subtasks(**subtask_data, task_id=task_id)
     db.add(new_subtask)
     db.commit()
     db.refresh(new_subtask)
@@ -90,7 +96,10 @@ def update_subtask(subtask_id: int,subtask:schemas.SubtaskUpdate,db: Session = D
     subtask_obj = sub.first()
     if not subtask_obj:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found or you do not have permission to update subtask.")
-    for key, value in subtask.dict(exclude_unset=True).items():
+    update_data = subtask.model_dump(exclude_unset=True)
+    if "due_date" in update_data:
+        update_data["due_date"] = normalize_due_date_input(update_data["due_date"])
+    for key, value in update_data.items():
         setattr(subtask_obj, key, value)
     db.commit()
     db.refresh(subtask_obj)
