@@ -46,7 +46,7 @@ def update_tasks(id: int,posts: schemas.Tasks,db: Session = Depends(database.get
     if not qur.first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="id do not exists or not found")
     update_data = posts.model_dump()
-    update_data["due_date"] = normalize_due_date_input(update_data.get("due_date"))
+    # update_data["due_date"] = normalize_due_date_input(update_data.get("due_date"))
     qur.update(update_data, synchronize_session=False)
     db.commit()
     return qur.first()
@@ -58,7 +58,7 @@ def create_subtask(task_id: int, subtask:schemas.SubtaskCreate, db: Session=Depe
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found or you do not have permission to add subtasks.")
     
     subtask_data = subtask.model_dump()
-    subtask_data["due_date"] = normalize_due_date_input(subtask_data.get("due_date"))
+    # subtask_data["due_date"] = normalize_due_date_input(subtask_data.get("due_date"))
     new_subtask = models.subtasks(**subtask_data, task_id=task_id)
     db.add(new_subtask)
     db.commit()
@@ -97,8 +97,8 @@ def update_subtask(subtask_id: int,subtask:schemas.SubtaskUpdate,db: Session = D
     if not subtask_obj:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found or you do not have permission to update subtask.")
     update_data = subtask.model_dump(exclude_unset=True)
-    if "due_date" in update_data:
-        update_data["due_date"] = normalize_due_date_input(update_data["due_date"])
+    # if "due_date" in update_data:
+    #     update_data["due_date"] = normalize_due_date_input(update_data["due_date"])
     for key, value in update_data.items():
         setattr(subtask_obj, key, value)
     db.commit()
