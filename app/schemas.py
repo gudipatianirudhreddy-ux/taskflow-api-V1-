@@ -1,9 +1,9 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, constr, Field, field_validator, field_serializer
 from typing import Optional,Literal 
-from datetime import datetime
+from datetime import datetime, tzinfo,timezone
 from app.models import InvitationStatus, Role
 from app.models import Priority
-from app.date_utils import normalize_due_date_input, format_stored_due_date
+from app.date_utils import normalize_due_date_input, format_stored_due_date,APP_TIMEZONE,current_local_datetime
 from typing import Literal
 
 class GroupInvitationRespond(BaseModel):
@@ -16,6 +16,16 @@ class DueDateInputModel(BaseModel):
     @classmethod
     def parse_due_date(cls, value):
         return normalize_due_date_input(value)
+    @field_validator("due_date",mode="after", check_fields=False)
+    @classmethod
+    def validate_due_date(cls,value):
+        if value is None:
+            return value
+        local_due_date=value.replace(tzinfo=timezone.utc).astimezone(APP_TIMEZONE).date()
+        today=current_local_datetime().date()
+        if local_due_date<today:
+            return ValueError("Due Date cannot be in past")
+        return value
 
 
 class DueDateResponseModel(BaseModel):
