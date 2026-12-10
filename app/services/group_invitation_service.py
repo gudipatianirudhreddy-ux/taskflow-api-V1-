@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas
 
@@ -106,9 +106,19 @@ def in_group_invitation(
     return invitation
 
 
-def user_invitation( db: Session, current_user_id: int):
-    invitations=db.query(models.InGroupInvitation).filter(models.InGroupInvitation.invited_user_id==current_user_id,models.InGroupInvitation.status==models.InvitationStatus.pending).all()
-    return invitations
+def user_invitation(db: Session, current_user_id: int):
+    return (
+        db.query(models.InGroupInvitation)
+        .options(
+            joinedload(models.InGroupInvitation.inviter),
+            joinedload(models.InGroupInvitation.group),
+        )
+        .filter(
+            models.InGroupInvitation.invited_user_id == current_user_id,
+            models.InGroupInvitation.status == models.InvitationStatus.pending,
+        )
+        .all()
+    )
 
 def add_member(db: Session, current_user_id: int,group_id: int):
     group= _lock_group_for_capacity(db, group_id)
