@@ -1,4 +1,15 @@
 import pytest
+from datetime import timedelta
+
+from app.date_utils import current_local_datetime
+
+
+def future_due_date(*, days: int, date_only: bool = False) -> str:
+    """Return a future ISO due date relative to the application timezone."""
+    value = current_local_datetime() + timedelta(days=days)
+    if date_only:
+        return value.date().isoformat()
+    return value.replace(tzinfo=None, microsecond=0).isoformat()
 
 
 def test_create_task(auth_client_user1, user1):
@@ -8,7 +19,7 @@ def test_create_task(auth_client_user1, user1):
         "content": "Milk, eggs, coffee",
         "priority": "high",
         "completed": False,
-        "due_date": "2026-10-15T18:00:00"
+        "due_date": future_due_date(days=5)
     }
     response = auth_client_user1.post("/tasks/", json=payload)
     assert response.status_code == 200
@@ -109,16 +120,17 @@ def test_create_task_accepts_date_only_and_returns_explicit_utc(auth_client_user
     """The REST API accepts YYYY-MM-DD and documents stored UTC with a Z suffix."""
     from app.date_utils import format_stored_due_date, normalize_due_date_input
 
+    payload_due_date = future_due_date(days=5, date_only=True)
     response = auth_client_user1.post(
         "/tasks/",
         json={
             "title": "Date-only API task",
             "content": "Regression test",
-            "due_date": "2026-10-20",
+            "due_date": payload_due_date,
         },
     )
     assert response.status_code == 200
     data = response.json()
-    expected = normalize_due_date_input("2026-10-20")
+    expected = normalize_due_date_input(payload_due_date)
     assert data["due_date"] == format_stored_due_date(expected)
     assert data["due_date"].endswith("Z")
