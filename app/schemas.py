@@ -24,7 +24,7 @@ class DueDateInputModel(BaseModel):
         local_due_date=value.replace(tzinfo=timezone.utc).astimezone(APP_TIMEZONE).date()
         today=current_local_datetime().date()
         if local_due_date<today:
-            return ValueError("Due Date cannot be in past")
+            raise ValueError("Due Date cannot be in past")
         return value
 
 
