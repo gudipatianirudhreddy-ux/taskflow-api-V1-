@@ -102,7 +102,7 @@ class GroupTask(Base):
     title = Column(String, nullable=False)
     description = Column(String, nullable=True)
 
-    completed = Column(Boolean, server_default="False")
+    completed = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     group_id = Column(
         BigInteger,
@@ -193,7 +193,7 @@ class GroupTaskAssignment(Base):
     id = Column(BigInteger, primary_key=True, nullable=False,autoincrement=True)
     task_id = Column(BigInteger, ForeignKey("group_tasks.id", ondelete="CASCADE"),nullable=False)
     user_id = Column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"),nullable=False)
-    completed = Column(Boolean, nullable=False, server_default="False")
+    completed = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     assigned_at = Column(DateTime(timezone=True), server_default=text("now()"),nullable=False)
     __table_args__ = (UniqueConstraint("task_id", "user_id", name="uq_task_user"),)
     task=relationship("GroupTask",back_populates="assignments")
