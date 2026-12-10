@@ -11,7 +11,7 @@ def test_create_task(auth_client_user1, user1):
         "due_date": "2026-10-15T18:00:00"
     }
     response = auth_client_user1.post("/tasks/", json=payload)
-    assert response.status_code == 200
+    assert response.status_code == 200,response.json()
     data = response.json()
     assert data["title"] == payload["title"]
     assert data["content"] == payload["content"]
@@ -117,7 +117,7 @@ def test_create_task_accepts_date_only_and_returns_explicit_utc(auth_client_user
             "due_date": "2026-10-20",
         },
     )
-    assert response.status_code == 200
+    assert response.status_code == 200, response.json()
     data = response.json()
     expected = normalize_due_date_input("2026-10-20")
     assert data["due_date"] == format_stored_due_date(expected)
