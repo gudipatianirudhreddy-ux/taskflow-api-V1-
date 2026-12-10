@@ -282,12 +282,14 @@ class InGroupInvitationResponse(BaseModel):
     group_id: int
     invited_user_id: int
     invited_by: int
+    inviter_name: str = Field(validation_alias=AliasPath("inviter", "username"))
+    group_name: str = Field(validation_alias=AliasPath("group", "name"))
     status: InvitationStatus
     created_at: datetime
     responded_at: datetime | None
     expires_at: datetime
-    class Config:
-        from_attributes = True
+
+    model_config = ConfigDict(from_attributes=True)
 
 class NativeExchangeRequest(BaseModel):
     code: str
