@@ -1,4 +1,17 @@
 import pytest
+from datetime import timedelta
+
+from app.date_utils import APP_TIMEZONE, current_local_datetime
+
+
+def future_local_date(days=5):
+    """Return a date-only ISO value safely in the future in the app timezone."""
+    return (current_local_datetime().date() + timedelta(days=days)).isoformat()
+
+
+def future_local_datetime(days=5):
+    """Return a naive local ISO datetime safely in the future in the app timezone."""
+    return (current_local_datetime().replace(tzinfo=None) + timedelta(days=days)).isoformat()
 
 
 def test_create_task(auth_client_user1, user1):
@@ -8,7 +21,7 @@ def test_create_task(auth_client_user1, user1):
         "content": "Milk, eggs, coffee",
         "priority": "high",
         "completed": False,
-        "due_date": "2026-10-15T18:00:00"
+        "due_date": future_local_datetime()
     }
     response = auth_client_user1.post("/tasks/", json=payload)
     assert response.status_code == 200,response.json()
@@ -114,11 +127,11 @@ def test_create_task_accepts_date_only_and_returns_explicit_utc(auth_client_user
         json={
             "title": "Date-only API task",
             "content": "Regression test",
-            "due_date": "2026-10-20",
+            "due_date": future_local_date(),
         },
     )
     assert response.status_code == 200, response.json()
     data = response.json()
-    expected = normalize_due_date_input("2026-10-20")
+    expected = normalize_due_date_input(future_local_date())
     assert data["due_date"] == format_stored_due_date(expected)
     assert data["due_date"].endswith("Z")
