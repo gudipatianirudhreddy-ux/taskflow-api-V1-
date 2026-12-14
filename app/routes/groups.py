@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, logger, status, Request
 from fastapi.responses import HTMLResponse
 from .. import database,models,schemas
 from sqlalchemy.orm import Session
@@ -67,12 +67,12 @@ def delete(group_id: int, db: Session = Depends(database.get_db),current_user= D
      if not group.first():
          raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found or group not found")
      try:
-         db.query(models.InGroupInvitation).filter(models.GroupInvitation.group_id==group_id).delete(synchronize_session=False)
+         db.query(models.InGroupInvitation).filter(models.InGroupInvitation.group_id==group_id).delete(synchronize_session=False)
          db.delete(group.first())
          db.commit()
      except Exception as e:
          db.rollback()
-         print(f"GROUP DELETE ERROR: {repr(e)}")
+         logger.error(f"GROUP DELETE ERROR: {repr(e)}")
          raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error deleting group")
      return {"message":"Group deleted successfully"}
 

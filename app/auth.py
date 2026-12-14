@@ -18,6 +18,9 @@ import secrets
 import hashlib
 from sqlalchemy import delete
 from .schemas import NativeExchangeRequest
+import logging
+logging.basicConfig(level=logging.INFO)
+logger=logging.getLogger(__name__)
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 
@@ -249,9 +252,9 @@ async def google_native_callback(request: Request, db: Session=Depends(database.
         token=await oauth.google.authorize_access_token(request)
         userinfo=token.get("userinfo")
         if not userinfo or not userinfo.get("sub"):
-            return RedirectResponse(f"{native_redirect_url}? error=invalid_google_user")
+            return RedirectResponse(f"{native_redirect_url}?error=invalid_google_user")
     except Exception:
-        return RedirectResponse(f"{native_redirect_url}? error=google_auth_failed")
+        return RedirectResponse(f"{native_redirect_url}?error=google_auth_failed")
     google_id=userinfo["sub"]
     user=(db.query(models.Users).filter(models.Users.google_id==google_id).first())
     if not user:
@@ -272,7 +275,8 @@ async def google_native_callback(request: Request, db: Session=Depends(database.
     )
     db.add(login_code)
     db.commit()
-    return RedirectResponse(f"{native_redirect_url}? code={raw_code}",status_code=302)
+    logger.info("Native OAuth redirect destination: %s", native_redirect_url)
+    return RedirectResponse(f"{native_redirect_url}?code={raw_code}",status_code=302)
 
 
 @router.post("/google.native/exhange")
