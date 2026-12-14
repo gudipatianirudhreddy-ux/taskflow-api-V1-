@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import member
 from app.date_utils import (
     normalize_due_date_input,
     format_stored_due_date,
@@ -633,7 +634,7 @@ def get_group_tools(db: Session, user_id: int):
         group_id: int,
         title: str,
         description: str,
-        assigned_to: int,
+        assignee_id: list[int],
         priority: Priority = Priority.MEDIUM,
         due_date: str | None = None
     ):
@@ -642,22 +643,24 @@ def get_group_tools(db: Session, user_id: int):
         if not group:
             return {"error": "group not found"}
 
-        members = db.query(models.Members).filter(
-            models.Members.user_id == user_id,
-            models.Members.group_id == group_id
-        ).first()
+        group_member_id={members.user_id for members in db.query(models.Members).filter(models.Members.group_id==group_id).all()}
+        members=db.query(models.Members).filter(models.Members.group_id==group_id,models.Members.user_id==user_id).first()
+        if len(assignee_id)!=len(set(assignee_id)):
+            return {"error": "Duplicates assigneeid are not allowed"}
+        if not set(assignee_id).issubset(group_member_id):
+            return {"error": "One or more assignee ids are not members of this group"}
         if not members:
-            return {"error": "You are not member of this group"}
+            return {"error":"You are not a member of this group"}
 
-        if group.owners_id != user_id:
-            return {"error": "Only owner can create tasks"}
+        if group.owners_id != user_id and  members.role!=models.Role.admin:
+            return {"error": "Only owner  or admin can create tasks"}
 
-        assigned = db.query(models.Members).filter(
-            models.Members.group_id == group_id,
-            models.Members.user_id == assigned_to
-        ).first()
-        if not assigned:
-            return {"error": "Assigned user is not a member of this group"}
+        # assigned = db.query(models.Members).filter(
+        #     models.Members.group_id == group_id,
+        #     models.Members.user_id == assigned_to
+        # ).first()
+        # if not assigned:
+        #     return {"error": "Assigned user is not a member of this group"}
 
         try:
             normalized_due_date = normalize_due_date_input(due_date)
@@ -668,15 +671,21 @@ def get_group_tools(db: Session, user_id: int):
             title=title,
             description=description,
             group_id=group_id,
-            assigned_to=assigned_to,
             priority=priority,
             due_date=normalized_due_date,
             created_by=user_id,
             completed=False
         )
         db.add(tasks)
+        db.flush()
+        asignments=[ models.GroupTaskAssignment(
+            task_id=tasks.id,
+            user_id=assignee,
+            completed=False
+        
+        ) for assignee in assignee_id]
+        db.add_all(asignments)
         db.commit()
-        db.refresh(tasks)
         return {
             "id": tasks.id,
             "title": tasks.title,
@@ -687,7 +696,11 @@ def get_group_tools(db: Session, user_id: int):
             "priority": tasks.priority,
             "due_date": format_stored_due_date(tasks.due_date),
             "due_date_local": format_stored_due_date_local(tasks.due_date),
-            "assigned_to":  tasks.assignee.username if tasks.assignee else None
+            "assignees":[{
+                "user_id": assignment.user_id,
+                "completed": assignment.completed,
+                "assigned_at":assignment.assigned_at.isoformat() if assignment.assigned_at else None
+            } for assignment in tasks.assignments]
         }
 
     @tool
@@ -697,7 +710,7 @@ def get_group_tools(db: Session, user_id: int):
             models.Members.group_id == group_id,
             models.Members.user_id == user_id
         ).first()
-        if not mem:
+        if not mem or mem.role not in [models.Role.owner, models.Role.admin]:
             return {"error": "Member does not exists in this group"}
 
         tasks = db.query(models.GroupTask).filter(models.GroupTask.group_id == group_id).all()
@@ -709,7 +722,11 @@ def get_group_tools(db: Session, user_id: int):
             "priority": task.priority,
             "due_date": format_stored_due_date(task.due_date),
             "due_date_local": format_stored_due_date_local(task.due_date),
-            "created_by": task.created_by
+            "assignees": [{
+                "user_id": assignment.user_id,
+                "completed": assignment.completed,
+                "assigned_at":assignment.assigned_at.isoformat() if assignment.assigned_at else None
+            } for assignment in task.assignments]
         } for task in tasks]
 
     @tool
@@ -718,7 +735,7 @@ def get_group_tools(db: Session, user_id: int):
         task_id: int,
         title: str | None = None,
         description: str | None = None,
-        assigned_to: int | None = None,
+        assignee: list[int] | None = None,
         priority: Priority | None = None,
         due_date: str | None = None,
         completed: bool | None = None,
@@ -729,7 +746,7 @@ def get_group_tools(db: Session, user_id: int):
             models.Members.group_id == group_id,
             models.Members.user_id == user_id
         ).first()
-        if not mem:
+        if not mem or mem.role not in [models.Role.owner, models.Role.admin]:
             return {"error": "You are not a member of this group"}
 
         group = db.query(models.Groups).filter(
@@ -738,8 +755,8 @@ def get_group_tools(db: Session, user_id: int):
         if not group:
             return {"error": "Group not found"}
 
-        if group.owners_id != user_id:
-            return {"error": "Only owner can update group tasks"}
+        if group.owners_id != user_id and mem.role != models.Role.admin:
+            return {"error": "Only owner or admin can update group tasks"}
 
         task = db.query(models.GroupTask).filter(
             models.GroupTask.id == task_id,
@@ -756,48 +773,62 @@ def get_group_tools(db: Session, user_id: int):
                 normalized_due_date = normalize_due_date_input(due_date)
             except ValueError as exc:
                 return {"error": str(exc)}
+            if len(assignee)!=len(set(assignee)):
+                return {"error":"Duplicates assignee ids are not allowed"}
+            if assignee is not None:
+                vaild_members=db.query(models.Members).filter(models.Members.user_id.in_(assignee),models.Members.group_id==group_id).all()
+                valid_ids={row[0] for row in vaild_members}
+                if valid_ids!=set(assignee):
+                    return {"Error":"One or more assignees are not members of this group"}
+        try:
+            if title is not None:
+                    task.title = title
+            
+            if description is not None:
+                    task.description = description
+            
+            if priority is not None:
+                    task.priority = priority
+            
+            if clear_due_date:
+                    task.due_date = None
+            elif due_date is not None:
+                    task.due_date = normalized_due_date
+            
+            if assignee is not None:
+                task.assignments.append(models.GroupTaskAssignment(user_id=assignee,completed=False))
+                db.commit()
+                db.refresh(task)
+            return {
+                        "id": task.id,
+                        "title": task.title,
+                        "description": task.description,
+                        "completed": task.completed,
+                        "priority": task.priority,
+                        "due_date": format_stored_due_date(task.due_date),
+                        "due_date_local": format_stored_due_date_local(task.due_date),
+                        "group_id": task.group_id,
+                        "created_by": task.created_by,
+                        "assignee":[{
+                            "user_id":assignment.user_id,
+                            "completed":assignment.completed,
+                            "assigned_at":assignment.assigned_at.isoformat() if assignment.assigned_at else None
+                        } for assignment in task.assignments]
+                    }
+        except Exception as e:
+            db.rollback()
+            logger.exception("Failed to update group task")
+            return {"error":"Failed to update task"}
+        
 
-        if assigned_to is not None:
-            assigned = db.query(models.Members).filter(
-                models.Members.group_id == group_id,
-                models.Members.user_id == assigned_to
-            ).first()
-            if not assigned:
-                return {"error": "Assigned user is not a member of this group"}
-            task.assigned_to = assigned_to
-
-        if title is not None:
-            task.title = title
-
-        if description is not None:
-            task.description = description
-
-        if priority is not None:
-            task.priority = priority
-
-        if clear_due_date:
-            task.due_date = None
-        elif due_date is not None:
-            task.due_date = normalized_due_date
-
-        if completed is not None:
-            task.completed = completed
-
-        db.commit()
-        db.refresh(task)
-
-        return {
-            "id": task.id,
-            "title": task.title,
-            "description": task.description,
-            "completed": task.completed,
-            "assigned_to": task.assigned_to,
-            "priority": task.priority,
-            "due_date": format_stored_due_date(task.due_date),
-            "due_date_local": format_stored_due_date_local(task.due_date),
-            "group_id": task.group_id,
-            "created_by": task.created_by
-        }
+        # if assigned_to is not None:
+        #     assigned = db.query(models.Members).filter(
+        #         models.Members.group_id == group_id,
+        #         models.Members.user_id == assigned_to
+        #     ).first()
+        #     if not assigned:
+        #         return {"error": "Assigned user is not a member of this group"}
+        #     task.assigned_to = assigned_to
 
     @tool
     def delete_group_task(group_id: int, task_id: int):
@@ -806,29 +837,38 @@ def get_group_tools(db: Session, user_id: int):
             models.Members.group_id == group_id,
             models.Members.user_id == user_id
         ).first()
-        if not mem:
-            return {"error": "You are not a member of this group"}
+        if not mem or mem.role not in [models.Role.owner, models.Role.admin]:
+            return {"Error": "You are not allowed to delete tasks in this group"}
 
         group = db.query(models.Groups).filter(
             models.Groups.id == group_id
         ).first()
         if not group:
-            return {"error": "Group not found"}
+            return {"Error": "Group not found"}
 
-        if group.owners_id != user_id:
-            return {"error": "Only owner can delete group tasks"}
+        if group.owners_id != user_id and mem.role!=models.Role.admin:
+            return {"Error": "Only owner or admin can delete group tasks"}
 
         task = db.query(models.GroupTask).filter(
             models.GroupTask.id == task_id,
             models.GroupTask.group_id == group_id
         ).first()
         if not task:
-            return {"error": "Task not found in this group"}
+            return {"Error": "Task not found in this group"}
+        
 
-        db.delete(task)
-        db.commit()
+        try:
+            db.delete(task)
+            db.commit()
+            return {
+                "success":True,
+                "message":"Group Task deleted successfully"
+            }
 
-        return {"message": "Task deleted successfully"}
+        except Exception:
+            db.rollback()
+            logger.exception("Failed to delete group task")
+            return {"error":"Failed to delete task"}
 
     @tool
     def delete_group(group_id: int):
@@ -909,9 +949,9 @@ def get_group_tools(db: Session, user_id: int):
                 "error": "You are not a member of this group"
             }
 
-        if group.owners_id != user_id:
+        if group.owners_id != user_id and member.role != models.Role.admin:
             return {
-                "error": "Only owner can update the group"
+                "error": "Only owner or admin can update the group"
             }
 
         if name is not None:
@@ -949,15 +989,18 @@ def get_group_tools(db: Session, user_id: int):
             )
 
             for task in group_tasks:
-                if task.assigned_to == user_id:
+                user_assignment=next((
+                    assignment for assignment in task.assignments if assignment.user_id==user_id
+                ), None)
+                if user_assignment:
                     results.append({
                         "task_id": task.id,
                         "title": task.title,
                         "description": task.description,
-                        "completed": task.completed,
+                        "completed": user_assignment.completed,
                         "group_id": task.group_id,
                         "due_date": format_stored_due_date(task.due_date),
-            "due_date_local": format_stored_due_date_local(task.due_date),
+                        "due_date_local": format_stored_due_date_local(task.due_date),
                         "created_by": task.created_by
                     })
         return results

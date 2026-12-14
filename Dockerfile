@@ -3,7 +3,7 @@ FROM python:3.13-slim
 WORKDIR /taskapi
 
 COPY pyproject.toml uv.lock ./
-RUN pip install uv
+RUN pip install --no-cache-dir uv
 RUN uv sync --frozen --no-install-project
 
 COPY . .

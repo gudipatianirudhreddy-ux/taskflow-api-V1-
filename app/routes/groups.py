@@ -61,14 +61,20 @@ def updated_group(group_id: int,posts: schemas.UpdateGroup,db: Session = Depends
     db.commit()
     return up.first()
 
-@router.delete("/{group_id}", status_code=status.HTTP_202_ACCEPTED,response_model=schemas.GroupPost)
+@router.delete("/{group_id}", status_code=status.HTTP_202_ACCEPTED,)
 def delete(group_id: int, db: Session = Depends(database.get_db),current_user= Depends(get_current_user)):
-     deli=db.query(models.Groups).filter(models.Groups.id==group_id, models.Groups.owners_id==current_user["id"]).first()
-     if not deli:
-          raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid id or id do not exist")
-     db.delete(deli)
-     db.commit()
-     return {"Messsage":"Deleted the group Sucessfully"}
+     group=db.query(models.Groups).filter(models.Groups.id==group_id, models.Groups.owners_id==current_user["id"])
+     if not group.first():
+         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found or group not found")
+     try:
+         db.query(models.InGroupInvitation).filter(models.GroupInvitation.group_id==group_id).delete(synchronize_session=False)
+         db.delete(group.first())
+         db.commit()
+     except Exception as e:
+         db.rollback()
+         print(f"GROUP DELETE ERROR: {repr(e)}")
+         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error deleting group")
+     return {"message":"Group deleted successfully"}
 
 @router.post("/{group_id}/invite", status_code=status.HTTP_201_CREATED,response_model=schemas.InGroupInvitationResponse)
 def send_invite(invite: schemas.GroupInvitationBase,group_id: int,db: Session = Depends(database.get_db),current_user= Depends(get_current_user)):
@@ -664,3 +670,6 @@ def delete_group_subtask(
     db.delete(subtask)
     db.commit()
     return {"message": "Subtask deleted successfully"}
+
+
+

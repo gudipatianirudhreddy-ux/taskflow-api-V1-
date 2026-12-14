@@ -5,7 +5,7 @@ from . database import Base
 from sqlalchemy.sql import func
 # from sqlalchemy.ext.declarative import declarative_base
 import enum
-
+from sqlalchemy.orm import relationship, backref
 class InvitationStatus(str, enum.Enum):
     pending = "pending"
     accepted = "accepted"
@@ -65,6 +65,7 @@ class Groups(Base):
     created_at=Column(DateTime(timezone=True),nullable=False,server_default=text('now()'))
     updated_at=Column(DateTime(timezone=True),server_default=func.now(),onupdate=func.now())
     owners_id=Column(BigInteger,ForeignKey("users.id", ondelete='CASCADE'))
+    in_app_group_invitations=relationship("InGroupInvitation",back_populates="group",cascade="all, delete-orphan",passive_deletes=True)
 
 class Members(Base):
     __tablename__="GroupMembers"
@@ -91,7 +92,7 @@ class GroupInvitation(Base):
     status = Column(Enum(InvitationStatus), nullable=False, default=InvitationStatus.pending.value)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
-    group = relationship("Groups", backref="invitations")
+    group = relationship("Groups")
     inviter = relationship("Users", foreign_keys=[invited_by], backref="sent_invitations")
 
 class GroupTask(Base):
@@ -177,7 +178,7 @@ class InGroupInvitation(Base):
     created_at=Column(DateTime(timezone=True),nullable=False,server_default=text('now()'))
     responded_at=Column(DateTime(timezone=True),nullable=True)
     expires_at=Column(DateTime(timezone=True),nullable=False)
-    group = relationship("Groups")
+    group = relationship("Groups",back_populates="in_app_group_invitations")
     inviter = relationship("Users", foreign_keys=[invited_by])
 
 
