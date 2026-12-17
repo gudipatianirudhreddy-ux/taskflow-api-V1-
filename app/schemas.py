@@ -284,6 +284,7 @@ class InGroupInvitationResponse(BaseModel):
     invited_by: int
     inviter_name: str = Field(validation_alias=AliasPath("inviter", "username"))
     group_name: str = Field(validation_alias=AliasPath("group", "name"))
+    role: Role
     status: InvitationStatus
     created_at: datetime
     responded_at: datetime | None
@@ -295,4 +296,5 @@ class NativeExchangeRequest(BaseModel):
     code: str
 
 
-    
+class RoleMemberUpdate(BaseModel):
+    role: Literal["member","admin"]

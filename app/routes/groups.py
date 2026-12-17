@@ -671,5 +671,43 @@ def delete_group_subtask(
     db.commit()
     return {"message": "Subtask deleted successfully"}
 
+@router.patch("/{group_id}/members/{user_id}/role",status_code=status.HTTP_200_OK,response_model=schemas.GroupMemberResponse)
+def update_group_member_role(
+    group_id: int,
+    user_id: int,
+    role_update: schemas.RoleMemberUpdate,
+    db: Session = Depends(database.get_db),
+    current_user=Depends(get_current_user)):
+    group=db.query(models.Groups).filter(models.Groups.id==group_id).first()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+    if group.owners_id!=current_user["id"]:
+        raise HTTPException(status_code=403, detail="You are not authorized to update this member's role")
+    target_member=db.query(models.Members).filter(models.Members.group_id==group_id, models.Members.user_id==user_id).first()
+    if not target_member:
+        raise HTTPException(status_code=404, detail="Member not found in this group")
+    new_role=models.Role(role_update.role)
+    if new_role==models.Role.admin:
+        existing_admin=db.query(models.Members).filter(models.Members.group_id==group_id, models.Members.role==models.Role.admin,models.Members.user_id!=user_id).first()
+        if existing_admin:
+            raise HTTPException(status_code=400, detail="Group already has an admin")
+        target_member.role=new_role
+        try:
+            db.commit()
+            db.refresh(target_member)
+        except Exception as e:
+            db.rollback()
+            raise HTTPException(status_code=500, detail="Failed to update member role")
+        member=db.query(models.Users.id,models.Users.username,models.Users.email,models.Members.role).join(models.Members,models.Members.user_id==models.Users.id).filter(models.Members.group_id==group_id,models.Members.user_id==user_id).first()
+        return schemas.GroupMemberResponse(
+            id=member.id,
+            username=member.username,
+            email=member.email,
+            role=member.role
+        )
+    
 
+    
+
+   
 

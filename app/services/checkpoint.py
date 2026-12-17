@@ -20,3 +20,5 @@ pool = ConnectionPool(
 checkpointer = PostgresSaver(pool)
 
 checkpointer.setup()
+
+

@@ -842,7 +842,7 @@ def get_group_tools(db: Session, user_id: int):
 
         group = db.query(models.Groups).filter(
             models.Groups.id == group_id
-        ).first()
+        ).first() 
         if not group:
             return {"Error": "Group not found"}
 
@@ -1055,9 +1055,3 @@ def get_graph(db: Session, user_id: int):
     graph = graph_builder.compile(checkpointer=checkpointer)
 
     return graph
-
-    
-
-
-
-

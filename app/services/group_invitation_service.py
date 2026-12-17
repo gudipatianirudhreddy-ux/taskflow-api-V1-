@@ -160,7 +160,7 @@ def respond_to_invitation(db:Session,current_user_id: int,invitation_id: int, re
         db.commit()
         raise HTTPException(status_code=404, detail="Invitations is expired")
     if response==models.InvitationStatus.accepted:
-        add_member(db,current_user_id,invitation.group_id)
+        add_member(db,current_user_id,invitation.group_id,role=invitation.role)
     elif response==models.InvitationStatus.rejected:
         pass
     else:
@@ -179,5 +179,3 @@ def _lock_group_for_capacity(db: Session, group_id: int):
         .first()
     )
 
-
-    

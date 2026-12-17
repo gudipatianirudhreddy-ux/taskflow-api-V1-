@@ -176,6 +176,7 @@ class InGroupInvitation(Base):
     invited_by=Column(BigInteger, ForeignKey("users.id", ondelete='CASCADE'),nullable=False)
     status=Column(Enum(InvitationStatus, name="in_app_invitation_status"),nullable=False,server_default="pending")
     created_at=Column(DateTime(timezone=True),nullable=False,server_default=text('now()'))
+    role=Column(Enum(Role, name="group_role"), nullable=False, server_default="member")
     responded_at=Column(DateTime(timezone=True),nullable=True)
     expires_at=Column(DateTime(timezone=True),nullable=False)
     group = relationship("Groups",back_populates="in_app_group_invitations")
