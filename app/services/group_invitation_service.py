@@ -120,7 +120,7 @@ def user_invitation(db: Session, current_user_id: int):
         .all()
     )
 
-def add_member(db: Session, current_user_id: int,group_id: int):
+def add_member(db: Session, current_user_id: int,group_id: int,role: models.Role = models.Role.member):
     group= _lock_group_for_capacity(db, group_id)
     if not group:
         raise HTTPException(status_code=404, detail="Group not found")
@@ -133,7 +133,7 @@ def add_member(db: Session, current_user_id: int,group_id: int):
     member=models.Members(
         group_id=group_id,
         user_id=current_user_id,
-        role=models.Role.member
+        role=role
     )
     db.add(member)
     db.flush()
