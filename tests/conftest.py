@@ -19,6 +19,8 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 checkpoint_mock = MagicMock()
 from langgraph.checkpoint.memory import MemorySaver
 checkpoint_mock.checkpointer = MemorySaver()
+checkpoint_mock.checkpointer.setup = MagicMock()
+checkpoint_mock.pool = MagicMock()
 sys.modules["app.services.checkpoint"] = checkpoint_mock
 
 # Mock email sending service
