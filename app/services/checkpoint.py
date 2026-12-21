@@ -15,7 +15,7 @@ if not DATABASE_URL:
 pool = ConnectionPool(
     conninfo=DATABASE_URL,
     min_size=int(os.getenv("CHECKPOINT_POOL_MIN_SIZE", "0")),
-    max_size=int(os.getenv("CHECKPOINT_POOL_MAX_SIZE", "5")),
+    max_size=int(os.getenv("CHECKPOINT_POOL_MAX_SIZE", "3")),
     timeout=float(os.getenv("CHECKPOINT_POOL_TIMEOUT_SECONDS", "30")),
     open=False,
     kwargs={
