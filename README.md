@@ -331,6 +331,12 @@ GROQ_API_KEY=
 
 The AI features require a valid Groq API key.
 
+## ☁️ Google Cloud Run Deployment
+
+See [docs/cloud-run-deployment.md](docs/cloud-run-deployment.md) for the container build, Secret Manager configuration, one-off Alembic migration job, Cloud Run deployment, OAuth callback setup, and post-deployment verification.
+
+A non-secret environment template is available in [.env.example](.env.example).
+
 ## 🗄️ Database & Migrations
 
 TaskAPI uses PostgreSQL with SQLAlchemy and Alembic migrations.
