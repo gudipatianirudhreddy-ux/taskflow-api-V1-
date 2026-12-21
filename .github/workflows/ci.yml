@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - chore/cloud-run-readiness
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --frozen
+
+      - name: Run test suite
+        env:
+          SECRET_KEY: test-secret-key-12345678901234567890
+          SESSION_SECRET_KEY: test-session-secret-key
+          DATABASE_URL: sqlite:///:memory:
+          ALGORITHM: HS256
+        run: uv run pytest -q
+
+      - name: Build production container
+        run: docker build --tag taskapi:ci .
