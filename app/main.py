@@ -1,8 +1,4 @@
-from fastapi import FastAPI, HTTPException, status, Depends
-from . import schemas
-from . import database, models
-from sqlalchemy.orm import Session
-from typing import List
+from fastapi import FastAPI
 from . import auth
 from .routes import tasks, groups, ai
 from starlette.middleware.sessions import SessionMiddleware
@@ -39,6 +35,12 @@ app.include_router(auth.router)
 app.include_router(tasks.router)
 app.include_router(groups.router)
 app.include_router(ai.router)
+
+@app.get("/health", tags=["health"])
+def health_check():
+    """Lightweight liveness endpoint for Cloud Run."""
+    return {"status": "ok"}
+
 
 @app.get("/")
 def root():
