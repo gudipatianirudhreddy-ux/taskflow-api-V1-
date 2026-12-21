@@ -14,6 +14,9 @@ from app.services.checkpoint import (
     open_checkpoint_pool,
     close_checkpoint_pool,
 )
+SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY")
+if not SESSION_SECRET_KEY:
+    raise RuntimeError("SESSION_SECRET_KEY is not in your environment file")
 load_dotenv()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -45,8 +48,7 @@ app.add_middleware(
 
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET_KEY", "session-secret-key-default")
-)
+    secret_key=SESSION_SECRET_KEY
 
 app.include_router(auth.router)
 app.include_router(tasks.router)
@@ -56,3 +58,8 @@ app.include_router(ai.router)
 @app.get("/")
 def root():
     return {"message": "Welcome to taskapi"}
+
+@app.get("/health")
+def health_check():
+    return {"status": "healthy"}
+
