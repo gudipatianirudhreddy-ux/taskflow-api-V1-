@@ -15,7 +15,11 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not in your environment file")
 
-engine = create_engine(DATABASE_URL,pool_pre_ping=True)
+engine = create_engine(DATABASE_URL,pool_pre_ping=True,
+                       pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+                       max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
+                       pool_timeout=30,
+                        pool_recycle=1800)
 
 SessionLocal = sessionmaker(
     autocommit=False,

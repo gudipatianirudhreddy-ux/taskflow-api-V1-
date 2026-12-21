@@ -9,10 +9,23 @@ from starlette.middleware.sessions import SessionMiddleware
 from dotenv import load_dotenv
 from fastapi.middleware.cors import CORSMiddleware
 import os
-
+from contextlib import asynccontextmanager
+from app.services.checkpoint import (
+    open_checkpoint_pool,
+    close_checkpoint_pool,
+)
 load_dotenv()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    
+    open_checkpoint_pool()
 
-app = FastAPI()
+    try:
+        yield
+    finally:
+        
+        close_checkpoint_pool()
+app = FastAPI(lifespan=lifespan)
 
 frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
 allowed_origins = [

@@ -484,6 +484,10 @@ unless the user explicitly asks about the technical implementation.
 Be direct.
 
 Do not over-explain simple answers.
+- Never display group IDs in normal user-facing responses.
+- When listing groups, display only their names.
+- When asking users to choose a group, use group names.
+- Use group IDs internally when calling tools.
 
 ==================================================
 19. FINAL PRINCIPLE
@@ -987,6 +991,9 @@ def get_group_tools(db: Session, user_id: int):
                 .filter(models.GroupTask.group_id == membership.group_id)
                 .all()
             )
+            group=db.query(models.Groups).filter(models.Groups.id==membership.group.id).first()
+            if not group:
+                continue
 
             for task in group_tasks:
                 user_assignment=next((
@@ -998,6 +1005,7 @@ def get_group_tools(db: Session, user_id: int):
                         "title": task.title,
                         "description": task.description,
                         "completed": user_assignment.completed,
+                        "group_name":group.name,
                         "group_id": task.group_id,
                         "due_date": format_stored_due_date(task.due_date),
                         "due_date_local": format_stored_due_date_local(task.due_date),
