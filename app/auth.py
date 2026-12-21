@@ -219,7 +219,9 @@ def refresh_token(request: Request, response: Response):
             samesite=samesite,
             max_age=exp_minutes * 60
         )
-        return {"message": "Access token refreshed successfully"}
+        return {"access_token": new,
+    "token_type": "bearer",
+    "message": "Access token refreshed successfully"}
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate user")
 
