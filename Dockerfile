@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir uv \
 # Copy application source after dependencies to preserve Docker layer caching.
 COPY app ./app
 COPY alembic ./alembic
-COPY "how 4c8a0b6alembic.ini  alembic.ini" ./alembic.ini
+COPY alembic.ini ./alembic.ini
 
 EXPOSE 8080
 
