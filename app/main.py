@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from . import auth
 from .routes import tasks, groups, ai
@@ -8,7 +10,26 @@ import os
 
 load_dotenv()
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Open one bounded checkpoint pool per Cloud Run instance and initialize
+    # LangGraph's checkpoint tables before accepting traffic.
+    from .services.checkpoint import checkpointer, pool
+
+    pool.open(wait=True)
+    try:
+        checkpointer.setup()
+        yield
+    finally:
+        pool.close()
+
+
+session_secret = os.getenv("SESSION_SECRET_KEY")
+if not session_secret:
+    raise RuntimeError("SESSION_SECRET_KEY must be configured.")
+
+app = FastAPI(lifespan=lifespan)
 
 frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
 allowed_origins = [
@@ -28,7 +49,7 @@ app.add_middleware(
 
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET_KEY", "session-secret-key-default")
+    secret_key=session_secret
 )
 
 app.include_router(auth.router)
