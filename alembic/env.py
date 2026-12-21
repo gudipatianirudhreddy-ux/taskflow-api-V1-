@@ -38,15 +38,11 @@ target_metadata = Base.metadata
 
 def get_url():
     env_url = os.getenv("DATABASE_URL")
-    if env_url:
-        return env_url
-
-    raw_url = config.get_main_option("sqlalchemy.url", "")
-    if raw_url.startswith("${") and raw_url.endswith("}"):
-        env_name = raw_url[2:-1]
-        return os.getenv(env_name, raw_url)
-
-    return raw_url
+    if not env_url:
+        raise RuntimeError(
+            "DATABASE_URL must be configured before running Alembic migrations."
+        )
+    return env_url
 
 
 
