@@ -49,6 +49,7 @@ app.add_middleware(
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET_KEY
+)
 
 app.include_router(auth.router)
 app.include_router(tasks.router)
