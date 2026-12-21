@@ -22,7 +22,9 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger=logging.getLogger(__name__)
 SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = os.getenv("ALGORITHM")
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY must be configured.")
 
 router = APIRouter(
     prefix='/auth',
