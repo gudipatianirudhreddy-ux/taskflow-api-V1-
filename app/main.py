@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
         close_checkpoint_pool()
 app = FastAPI(lifespan=lifespan)
 
-frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000","https://wonderful-truffle-71038a.netlify.app/")
+frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
 allowed_origins = [
     origin.strip()
     for origin in os.getenv("ALLOWED_ORIGINS", f"{frontend_url},http://localhost:3000").split(",")
