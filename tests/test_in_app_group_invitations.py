@@ -12,10 +12,10 @@ def _create_group(client, name="Invitation test group"):
     return response.json()["id"]
 
 
-def _send_invitation(client, group_id, email):
+def _send_invitation(client, group_id, email, role="member"):
     return client.post(
         f"/groups/{group_id}/invite",
-        json={"email": email},
+        json={"email": email, "role": role},
     )
 
 
@@ -170,4 +170,40 @@ def test_response_rejects_invalid_status(
         json={"status": "maybe"},
     )
 
+    assert response.status_code == 422
+
+
+def test_admin_invitation_preserves_role_after_acceptance(
+    auth_client_user1, auth_client_user2, user2, db
+):
+    group_id = _create_group(auth_client_user1)
+    created = _send_invitation(
+        auth_client_user1, group_id, user2.email, role="admin"
+    )
+
+    assert created.status_code == 201
+    assert created.json()["role"] == "admin"
+
+    invitation_id = created.json()["id"]
+    accepted = auth_client_user2.patch(
+        f"/groups/invitations/{invitation_id}/respond",
+        json={"status": "accepted"},
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["role"] == "admin"
+
+    membership = (
+        db.query(models.Members)
+        .filter_by(group_id=group_id, user_id=user2.id)
+        .first()
+    )
+    assert membership is not None
+    assert membership.role == models.Role.admin
+
+
+def test_invitation_cannot_assign_owner_role(auth_client_user1, user2):
+    group_id = _create_group(auth_client_user1)
+    response = _send_invitation(
+        auth_client_user1, group_id, user2.email, role="owner"
+    )
     assert response.status_code == 422
