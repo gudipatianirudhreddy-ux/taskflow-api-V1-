@@ -206,5 +206,3 @@ def test_joined_member_can_get_group_details(
     assert details.status_code == 200
     assert details.json()["id"] == group_id
     assert details.json()["name"] == "Member-visible group"
-
-

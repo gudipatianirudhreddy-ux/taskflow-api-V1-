@@ -17,6 +17,7 @@ def test_creating_first_subtask(auth_client_user1):
     """Creating the first subtask on a task with 0 subtasks succeeds with 201."""
     task_res = auth_client_user1.post("/tasks/", json={"title": "Parent Task", "content": "Description"})
     assert task_res.status_code == 200
+    
     task_id = task_res.json()["id"]
 
     # Verify initially 0 subtasks
