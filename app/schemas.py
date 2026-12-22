@@ -113,6 +113,14 @@ class UpdateGroup(BaseModel):
     
 class GroupInvitationBase(BaseModel):
     email: EmailStr
+    role: Role = Role.member
+
+    @field_validator("role")
+    @classmethod
+    def validate_invitation_role(cls, value: Role) -> Role:
+        if value == Role.owner:
+            raise ValueError("Owner role cannot be assigned through an invitation")
+        return value
 
 class GroupInvitationCreate(GroupInvitationBase):
     
