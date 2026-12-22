@@ -95,6 +95,7 @@ def in_group_invitation(
         group_id=group_id,
         invited_user_id=invited_user.id,
         invited_by=current_user_id,
+        role=invitation_data.role,
         status=models.InvitationStatus.pending,
         expires_at=now + timedelta(days=5),
     )
