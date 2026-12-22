@@ -83,6 +83,33 @@ def in_group_invitation(
                 status_code=409,
                 detail="An invitation is already pending for this user in the group",
             )
+    # A group may have only one Admin. Also reserve the Admin slot for a
+    # pending Admin invitation so two invitations cannot race to claim it.
+    if invitation_data.role == models.Role.admin:
+        existing_admin = (
+            db.query(models.Members)
+            .filter(
+                models.Members.group_id == group_id,
+                models.Members.role == models.Role.admin,
+            )
+            .first()
+        )
+        pending_admin_invitation = (
+            db.query(models.InGroupInvitation)
+            .filter(
+                models.InGroupInvitation.group_id == group_id,
+                models.InGroupInvitation.role == models.Role.admin,
+                models.InGroupInvitation.status == models.InvitationStatus.pending,
+                models.InGroupInvitation.expires_at > now,
+            )
+            .first()
+        )
+        if existing_admin or pending_admin_invitation:
+            raise HTTPException(
+                status_code=409,
+                detail="Group already has an admin or a pending admin invitation",
+            )
+
     members_count=(db.query(models.Members).filter(models.Members.group_id==group_id).count())
     pending_count=(db.query(models.InGroupInvitation).filter(models.InGroupInvitation.group_id==group_id,
                                                              models.InGroupInvitation.status==models.InvitationStatus.pending,
@@ -128,6 +155,21 @@ def add_member(db: Session, current_user_id: int,group_id: int,role: models.Role
     existing_member=db.query(models.Members).filter(models.Members.group_id==group_id,models.Members.user_id==current_user_id).first()
     if existing_member:
         raise HTTPException(status_code=400, detail="Already a member")
+    if role == models.Role.admin:
+        existing_admin = (
+            db.query(models.Members)
+            .filter(
+                models.Members.group_id == group_id,
+                models.Members.role == models.Role.admin,
+            )
+            .first()
+        )
+        if existing_admin:
+            raise HTTPException(
+                status_code=409,
+                detail="Group already has an admin",
+            )
+
     members_count=(db.query(models.Members).filter(models.Members.group_id==group_id).count())
     if members_count>=3:
         raise HTTPException(status_code=400, detail="Group has reached maximum capacity")

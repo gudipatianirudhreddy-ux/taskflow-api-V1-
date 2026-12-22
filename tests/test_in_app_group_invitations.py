@@ -207,3 +207,60 @@ def test_invitation_cannot_assign_owner_role(auth_client_user1, user2):
         auth_client_user1, group_id, user2.email, role="owner"
     )
     assert response.status_code == 422
+
+
+
+def test_group_rejects_second_admin_invitation_after_admin_is_accepted(
+    auth_client_user1, auth_client_user2, auth_client_user3, user2, user3
+):
+    group_id = _create_group(auth_client_user1)
+    first = _send_invitation(
+        auth_client_user1, group_id, user2.email, role="admin"
+    )
+    assert first.status_code == 201
+
+    accepted = auth_client_user2.patch(
+        f"/groups/invitations/{first.json()['id']}/respond",
+        json={"status": "accepted"},
+    )
+    assert accepted.status_code == 200
+
+    second = _send_invitation(
+        auth_client_user1, group_id, user3.email, role="admin"
+    )
+    assert second.status_code == 409
+    assert "already has an admin" in second.json()["detail"]
+
+
+def test_admin_invitation_acceptance_rechecks_existing_admin(
+    auth_client_user1, auth_client_user2, user2, user3, db
+):
+    group_id = _create_group(auth_client_user1)
+    created = _send_invitation(
+        auth_client_user1, group_id, user2.email, role="admin"
+    )
+    assert created.status_code == 201
+
+    # Simulate an Admin being assigned after this invitation was sent.
+    db.add(
+        models.Members(
+            group_id=group_id,
+            user_id=user3.id,
+            role=models.Role.admin,
+        )
+    )
+    db.commit()
+
+    accepted = auth_client_user2.patch(
+        f"/groups/invitations/{created.json()['id']}/respond",
+        json={"status": "accepted"},
+    )
+    assert accepted.status_code == 409
+    assert accepted.json()["detail"] == "Group already has an admin"
+
+    membership = (
+        db.query(models.Members)
+        .filter_by(group_id=group_id, user_id=user2.id)
+        .first()
+    )
+    assert membership is None
