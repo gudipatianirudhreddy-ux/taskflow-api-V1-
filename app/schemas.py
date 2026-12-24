@@ -43,6 +43,13 @@ class Tasks(DueDateInputModel):
     priority: Priority=Priority.MEDIUM
     due_date: datetime |None=None
     estimated_duration: int | None = None
+class TaskUpdate(BaseModel):
+    title: str | None = None
+    content: str | None = None
+    completed: bool | None = None
+    priority: Priority | None = None
+    due_date: datetime | None = None
+    estimated_duration: int | None = None
     
 
 class TasksCreate(Tasks):

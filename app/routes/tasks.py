@@ -41,15 +41,19 @@ def delete_tasks(id: int, db: Session = Depends(database.get_db),current_user= D
     return {"Message":"Deleted successfully"}
 
 @router.put("/{id}",status_code=status.HTTP_200_OK,response_model=schemas.TasksPost)
-def update_tasks(id: int,posts: schemas.Tasks,db: Session = Depends(database.get_db),current_user= Depends(get_current_user) ):
+def update_tasks(id: int,posts: schemas.TaskUpdate,db: Session = Depends(database.get_db),current_user= Depends(get_current_user) ):
     qur=db.query(models.tasks).filter(models.tasks.id==id,models.tasks.users_id==current_user["id"])
     if not qur.first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="id do not exists or not found")
-    update_data = posts.model_dump()
+    update_data = posts.model_dump(exclude_unset=True)
+    task=qur.first()
     # update_data["due_date"] = normalize_due_date_input(update_data.get("due_date"))
-    qur.update(update_data, synchronize_session=False)
+    for key,value in update_data.items():
+        setattr(task,key,value)
     db.commit()
-    return qur.first()
+    db.refresh(task)
+    return task
+   
 
 @router.post("/{task_id}/subtasks",status_code=status.HTTP_201_CREATED,response_model=schemas.SubtaskResponse)
 def create_subtask(task_id: int, subtask:schemas.SubtaskCreate, db: Session=Depends(database.get_db),current_user=Depends(get_current_user)):
