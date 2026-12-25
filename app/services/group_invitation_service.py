@@ -114,7 +114,7 @@ def in_group_invitation(
     pending_count=(db.query(models.InGroupInvitation).filter(models.InGroupInvitation.group_id==group_id,
                                                              models.InGroupInvitation.status==models.InvitationStatus.pending,
                                                              models.InGroupInvitation.expires_at>now).count())
-    if members_count+pending_count>=3:
+    if members_count+pending_count>=6:
         raise HTTPException(status_code=400, detail="Group has reached maximum capacity")
     
 
@@ -171,7 +171,7 @@ def add_member(db: Session, current_user_id: int,group_id: int,role: models.Role
             )
 
     members_count=(db.query(models.Members).filter(models.Members.group_id==group_id).count())
-    if members_count>=3:
+    if members_count>=6:
         raise HTTPException(status_code=400, detail="Group has reached maximum capacity")
     member=models.Members(
         group_id=group_id,
