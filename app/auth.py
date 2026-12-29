@@ -173,9 +173,10 @@ async def google_callback(requests: Request, db: Session = Depends(database.get_
         key="refresh_token",
         value=refresh,
         httponly=True,
-        secure=secure,
-        samesite=samesite,
-        max_age=exp_days * 24 * 60 * 60
+        secure=True,
+        samesite="none",
+        max_age=exp_days * 24 * 60 * 60,
+        path="/",
     )
     return response
 
@@ -215,9 +216,10 @@ def refresh_token(request: Request, response: Response):
             key="access_token",
             value=new,
             httponly=True,
-            secure=secure,
-            samesite=samesite,
-            max_age=exp_minutes * 60
+            secure=True,
+            samesite="none",
+            max_age=exp_minutes * 60,
+            path="/",
         )
         return {"access_token": new,
     "token_type": "bearer",
