@@ -313,3 +313,6 @@ class NativeExchangeRequest(BaseModel):
 
 class RoleMemberUpdate(BaseModel):
     role: Literal["member","admin"]
+
+class WebExchangeRequest(BaseModel):
+    code: str

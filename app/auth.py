@@ -319,6 +319,31 @@ def exhange_native_login_code(payload: NativeExchangeRequest,db: Session=Depends
         "token_type":"bearer"
     }
 
+@router.post("/google/web/exchange")
+def web_token_exhange(payload:schemas.WebExchangeRequest, db: Session=Depends(database.get_db)):
+    code_hash=hashlib.sha256(payload.code.encode()).hexdigest()
+    now=datetime.now(timezone.utc)
+    user_id=db.execute(delete(models.NativeLoginCode).where(models.NativeLoginCode.code_hash==code_hash,
+                                                             models.NativeLoginCode.purpose=="web",
+                                                              models.NativeLoginCode.expires_at> now ).returning(models.NativeLoginCode.user_id)).scalar_one_or_none()
+    if user_id is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired autorization code")
+    user=db.query(models.Users).filter(models.Users.id==user_id).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="User not found")
+    exp_minutes = int(
+        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "20")
+    )
+    exp_days = int(
+        os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7")
+    )
+    acc_token=access_token(username=user.username,id=user.id,expires_delta=timedelta(minutes=exp_minutes))
+    ref_token=refresh_token(username=user.username,id=user.id,expires_delata=timedelta(exp_days))
+    return {
+        "access_token":acc_token,
+        "refresh_token":ref_token,
+        "token_type":"bearer"
+    }
 
 
 
